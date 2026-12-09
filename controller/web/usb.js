@@ -87,6 +87,20 @@ function problems(box, errors, warnings) {
 }
 
 // ---- the custom board form ----------------------------------------------------------------
+// Named prefills the custom-board form can start from (issue #84): the first is a XIAO S3
+// Sense with a W5500 fitted on the SD card's SPI bus (CS D0/GPIO1, INT D1/GPIO2,
+// RST D3/GPIO4, host 2, 20 MHz), from the old boards/xiao-s3-sense.json; the Sense's own
+// fields (esp32s3-octal, 8 MB flash and PSRAM, SPI bus A 2/7/9/8, its SD card on that bus with
+// CS GPIO21, no LED, 15 dBm Wi-Fi cap) are the catalog board's: the SD card stays declared so
+// its CS is held off the W5500's shared bus. optional is left off: this is a board with a
+// W5500 fitted, not an add-on that may not be.
+const PREFILLS = [{ title: "XIAO S3 Sense + W5500", board: {
+  image: "esp32s3-octal", flash_mb: 8, psram_mb: 8, tier: "untested",
+  spi: [{ host: 2, sclk: 7, mosi: 9, miso: 8 }],
+  ethernet: { kind: "w5500", spi_host: 2, cs: 1, int: 2, rst: 4, mhz: 20 },
+  sd: { kind: "spi", spi_host: 2, cs: 21 },
+  led: { kind: "none" },
+  wifi: { tx_power_dbm: 15 } } }];
 // Each field as [name, label, control]; a field with "for" shows when its fieldset's kind
 // (its first select) is one of those.
 const num = v => (v === "" || v === undefined ? undefined : parseInt(v, 10));
@@ -447,6 +461,21 @@ export async function openUSB(o = {}) {
     cur = null;
     pick.value = "+";
     const images = Object.keys(known).sort().map(k => [k]);
+    // A named prefill (issue #84): a ready-made board the form starts from, so a common
+    // custom board's pins don't have to be looked up again.
+    const prefill = h("select", { class: "t", id: "usb-prefill" },
+      h("option", { value: "" }, "Start from a prefill…"),
+      ...PREFILLS.map(p => h("option", { value: p.title }, p.title)));
+    prefill.addEventListener("change", () => {
+      const p = PREFILLS.find(x => x.title === prefill.value);
+      if (!p) return;
+      // The prefill replaces the board, not just its own fields: whatever the form held before
+      // (a copied board's add-on checkbox, its Bus B) is cleared first. Name and title stay.
+      const keep = { name: form.elements.name.value, title: form.elements.title.value };
+      form.reset();
+      boardToForm(form, { ...structuredClone(p.board), ...keep });
+      check();
+    });
     form = h("form", { class: "stack usb-form", autocomplete: "off", id: "usb-form" },
       sections(images).map(([legend, fields]) => legend
         ? h("fieldset", {}, h("legend", {}, legend), h("div", { class: "grid3" }, fields.map(field)))
@@ -471,7 +500,8 @@ export async function openUSB(o = {}) {
     };
     form.addEventListener("input", check);
     form.addEventListener("change", check);
-    facts.replaceChildren(h("p", { class: "hint" }, "Any ESP32-S3 or ESP32-P4 board with 8 MB or more of PSRAM, from its pinout. Save it and it's in the list next time."), form);
+    facts.replaceChildren(h("p", { class: "hint" }, "Any ESP32-S3 or ESP32-P4 board with 8 MB or more of PSRAM, from its pinout. Save it and it's in the list next time."),
+      h("label", { class: "f" }, h("span", {}, "Start from a prefill"), prefill), form);
     addrBox.querySelector("#usb-tx-f").hidden = true; // the form has its own
     save.hidden = false;
     prep.disabled = !keysReady;
