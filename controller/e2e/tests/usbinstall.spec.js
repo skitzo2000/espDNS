@@ -176,9 +176,32 @@ test("Install over USB: start a custom board from the XIAO S3 Sense + W5500 pref
   await expect(u.locator("#usb-eth_int")).toHaveValue("2");
   await expect(u.locator("#usb-eth_rst")).toHaveValue("4");
   await expect(u.locator("#usb-eth_mhz")).toHaveValue("20");
+  await expect(u.locator("#usb-sd_kind")).toHaveValue("spi");
+  await expect(u.locator("#usb-sd_spi")).toHaveValue("2");
+  await expect(u.locator("#usb-sd_cs")).toHaveValue("21");
+  await expect(u.locator("#usb-led_kind")).toHaveValue("none");
   await expect(u.locator("#usb-wifi_tx")).toHaveValue("15");
   // A board with a W5500 fitted: the add-on checkbox stays unchecked.
   await expect(u.locator("#usb-eth_optional")).not.toBeChecked();
+  expect(await violations()).toEqual([]);
+});
+
+// The prefill replaces what the form held: started from the catalog XIAO S3 Sense (its W5500 an
+// optional add-on), the prefill's board has the W5500 fitted, not optional; a Bus B typed
+// before is gone; the name typed stays.
+test("Install over USB: the prefill clears the board the form was started from", async ({ page }) => {
+  const { u, violations } = await start(page, { board: "xiao-s3-sense" });
+  await u.locator("#usb-board").selectOption("+");
+  await expect(u.locator("#usb-eth_optional")).toBeChecked();
+  await u.locator("#usb-form [name=name]").fill("sense-eth");
+  await u.locator("#usb-spi1_host").selectOption("3");
+  await u.locator("#usb-spi1_sclk").fill("40");
+  await u.locator("#usb-prefill").selectOption({ label: "XIAO S3 Sense + W5500" });
+  await expect(u.locator("#usb-eth_optional")).not.toBeChecked();
+  await expect(u.locator("#usb-eth_cs")).toHaveValue("1");
+  await expect(u.locator("#usb-spi1_host")).toHaveValue("");
+  await expect(u.locator("#usb-spi1_sclk")).toHaveValue("");
+  await expect(u.locator("#usb-form [name=name]")).toHaveValue("sense-eth");
   expect(await violations()).toEqual([]);
 });
 
