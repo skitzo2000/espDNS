@@ -603,6 +603,22 @@ test("Install over USB: a board with an Ethernet add-on ticked for Wi-Fi joins a
   expect(await violations()).toEqual([]);
 });
 
+// Ticked but over a port that isn't the board's own (a USB-to-serial chip): Wi-Fi can't be set
+// up there; it still ends on its add-on, not on the no-network or the elsewhere text.
+test("Install over USB: a board with an Ethernet add-on ticked over a USB-to-serial port ends on its add-on", async ({ page }) => {
+  const { u, violations } = await start(page, { board: "m5stack-cores3", fake: { wifi: true, vid: 0x10c4 } });
+  await expect(u.locator("#usb-wifi-box")).toBeChecked();
+  await u.locator("#usb-go").click();
+  await expect(u.locator("#usb-uart")).toHaveText("Logs and Wi-Fi setup use the board's own USB port; this one only shows the bootloader.");
+  // (Its chip MAC isn't read over the serial port, so it's waited for in the panel: the
+  // add-on's text, the same as left unticked.)
+  await expect(u.locator("#usb-installed")).toHaveText("Installed. Plug it into your network: it's added to your nodes as soon as it answers.", { timeout: 20000 });
+  await expect(step(u, "wifi")).toContainText("Not over this port: plug it into the board's own USB port to set up Wi-Fi.");
+  await expect(u.locator("#usb-after")).not.toContainText("Wi-Fi isn't set up");
+  expect((await esp(page)).join).toBe(null);
+  expect(await violations()).toEqual([]);
+});
+
 // Asked and never answering (the board silent over Improv), a board with an Ethernet add-on
 // ends on its add-on, not on the no-network text: it has its cable to fall back on.
 test("Install over USB: a board with an Ethernet add-on ticked that never answers Improv ends on its add-on", async ({ page }) => {

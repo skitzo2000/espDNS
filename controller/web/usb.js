@@ -791,7 +791,7 @@ export async function openUSB(o = {}) {
       let how = wired ? "wired" : !wifi && addOn ? "addon" : "nowifi";
       if (wifi && !(own && con)) {
         step("wifi", "", "Not over this port: plug it into the board's own USB port to set up Wi-Fi.");
-        if (!(wired || addOn)) how = "elsewhere";
+        if (addOn) how = "addon"; else if (!wired) how = "elsewhere";
       } else if (wifi) {
         const got = await askWiFi(live);
         if (!live()) return;
