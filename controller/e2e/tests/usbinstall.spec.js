@@ -581,3 +581,56 @@ test("Install over USB: a board with an Ethernet add-on, unticked, skips Wi-Fi a
   expect((await esp(page)).join).toBe(null);
   expect(await violations()).toEqual([]);
 });
+
+// Ticked, the board with an Ethernet add-on is asked for its network over USB, joins it, and
+// keeps it as its backup: the panel says it is on its cable with Wi-Fi behind, as for a wired
+// board (build.wired), not that it is on your Wi-Fi network.
+test("Install over USB: a board with an Ethernet add-on ticked for Wi-Fi joins a network as its backup", async ({ page }) => {
+  const { u, state, violations } = await start(page, { board: "m5stack-cores3", fake: { wifi: true } });
+  await expect(u.locator("#usb-wifi-box")).toBeChecked();
+  await u.locator("#usb-go").click();
+  await expect(u.locator("#usb-wifi-said")).toHaveText("2 networks found: pick one.", { timeout: 20000 });
+  await u.locator("#usb-pass").fill("e2e password");
+  await u.locator("#usb-join").click();
+  await expect(step(u, "wifi")).toHaveClass("done");
+  await expect(step(u, "wifi")).toContainText("joined example-net");
+  await expect(u.locator("#usb-wifi-at")).toHaveText("Kept as its backup: it moves to Wi-Fi while its cable is out.");
+  expect((await esp(page)).join).toBe("\x0bexample-net\x0ce2e password");
+  await expect(u.locator("#usb-installed")).toHaveText("Installed, with Wi-Fi as its backup for when its cable is out: it's added to your nodes as soon as it answers.");
+  await u.getByRole("button", { name: "OK" }).click();
+  await expect(u).toBeHidden();
+  expect(state.waiting.map(w => [w.name, w.address, w.gateway])).toEqual([["dns3", "192.0.2.52/24", "192.0.2.1"]]);
+  expect(await violations()).toEqual([]);
+});
+
+// Ticked but over a port that isn't the board's own (a USB-to-serial chip): Wi-Fi can't be set
+// up there; it still ends on its add-on, not on the no-network or the elsewhere text.
+test("Install over USB: a board with an Ethernet add-on ticked over a USB-to-serial port ends on its add-on", async ({ page }) => {
+  const { u, violations } = await start(page, { board: "m5stack-cores3", fake: { wifi: true, vid: 0x10c4 } });
+  await expect(u.locator("#usb-wifi-box")).toBeChecked();
+  await u.locator("#usb-go").click();
+  await expect(u.locator("#usb-uart")).toHaveText("Logs and Wi-Fi setup use the board's own USB port; this one only shows the bootloader.");
+  // (Its chip MAC isn't read over the serial port, so it's waited for in the panel: the
+  // add-on's text, the same as left unticked.)
+  await expect(u.locator("#usb-installed")).toHaveText("Installed. Plug it into your network: it's added to your nodes as soon as it answers.", { timeout: 20000 });
+  await expect(step(u, "wifi")).toContainText("Not over this port: plug it into the board's own USB port to set up Wi-Fi.");
+  await expect(u.locator("#usb-after")).not.toContainText("Wi-Fi isn't set up");
+  expect((await esp(page)).join).toBe(null);
+  expect(await violations()).toEqual([]);
+});
+
+// Asked and never answering (the board silent over Improv), a board with an Ethernet add-on
+// ends on its add-on, not on the no-network text: it has its cable to fall back on.
+test("Install over USB: a board with an Ethernet add-on ticked that never answers Improv ends on its add-on", async ({ page }) => {
+  test.setTimeout(60000);
+  const { u, violations } = await start(page, { board: "m5stack-cores3", fake: { wifi: true, silent: true } });
+  await expect(u.locator("#usb-wifi-box")).toBeChecked();
+  await u.locator("#usb-go").click();
+  // 15 state asks a second apart (STATE_TRIES), then the add-on's text.
+  await expect(u.locator("#usb-installed")).toHaveText("Installed. Plug it into your network: it's added to your nodes as soon as it answers.", { timeout: 40000 });
+  await expect(u.locator("#usb-after")).not.toContainText("Wi-Fi isn't set up");
+  await expect(step(u, "wifi")).toContainText("It didn't answer over USB, so it has no Wi-Fi backup: it uses its cable.");
+  await expect(step(u, "net")).not.toContainText("your Wi-Fi");
+  expect((await esp(page)).join).toBe(null);
+  expect(await violations()).toEqual([]);
+});

@@ -281,10 +281,11 @@ const BUSY = { erase: "Erasing the board: don't close this or unplug it until it
   write: "Writing to the board: don't close this or unplug it until it's done.",
   keys: "Writing the keys: don't close this or unplug it until it's done." };
 const SAID = { erase: m => `Erasing failed (${m}). Unplug the board, plug it back in, and try again.` };
-// wired: on its cable (a wired board without Wi-Fi set up); backup: a wired board with Wi-Fi
-// set up for when its cable is out; joined: on Wi-Fi; addon: Wi-Fi left unticked on a board
-// whose definition has an Ethernet add-on; nowifi: asked for Wi-Fi, it never answered (no
-// network set up); elsewhere: not this port.
+// wired: on its cable (a wired board without Wi-Fi set up); backup: a board with an Ethernet
+// add-on (fitted or optional) with Wi-Fi set up for when its cable is out; joined: on Wi-Fi;
+// addon: a board whose definition has an Ethernet add-on, Wi-Fi left unticked or asked for
+// and never answering; nowifi: asked for Wi-Fi, it never answered (no network set up);
+// elsewhere: not this port.
 const INSTALLED = {
   wired: "Installed. Plug its network cable in: it's connected to this computer over USB only. It can stay on USB for power, or be unplugged and powered where its cable is.",
   backup: "Installed, with Wi-Fi as its backup: it uses its network cable while that's in, and your Wi-Fi while it's out. USB can stay in for power.",
@@ -784,19 +785,20 @@ export async function openUSB(o = {}) {
         if (!app && live()) hint("usb-nolog", "If it shows nothing, press RESET or unplug it and plug it in again.");
       }, NOLOG_AFTER));
       // A wired board is on its cable whatever happens to Wi-Fi; Wi-Fi set up, it's its backup.
-      // Unticked, a board whose definition has an Ethernet add-on is on that; asked and never
-      // answering, it has no network set up.
+      // A board with an Ethernet add-on is the same: its cable is its network, Wi-Fi the backup.
+      // Unticked, or asked and never answering, it is on that add-on; a board with no Ethernet
+      // that was asked and never answered has no network set up.
       let how = wired ? "wired" : !wifi && addOn ? "addon" : "nowifi";
       if (wifi && !(own && con)) {
         step("wifi", "", "Not over this port: plug it into the board's own USB port to set up Wi-Fi.");
-        if (!wired) how = "elsewhere";
+        if (addOn) how = "addon"; else if (!wired) how = "elsewhere";
       } else if (wifi) {
         const got = await askWiFi(live);
         if (!live()) return;
         if (got) {
           if (got.at) ip = got.at;
-          how = wired ? "backup" : "joined";
-        }
+          how = (wired || addOn) ? "backup" : "joined";
+        } else if (addOn) how = "addon";
       }
       // Its chip MAC read: one of your nodes installed again, or a new board, is handed to the
       // controller with OK.
@@ -909,7 +911,7 @@ export async function openUSB(o = {}) {
           clearTimeout(until);
           onFrame = null;
           step("wifi", "done", `${info ? `${info} · ` : ""}joined ${joining || "your Wi-Fi"}`);
-          rows.wifi.more.replaceChildren(wired ? h("p", { class: "small", id: "usb-wifi-at" }, "Kept as its backup: it moves to Wi-Fi while its cable is out.")
+          rows.wifi.more.replaceChildren((wired || addOn) ? h("p", { class: "small", id: "usb-wifi-at" }, "Kept as its backup: it moves to Wi-Fi while its cable is out.")
             : at ? h("p", { class: "small", id: "usb-wifi-at" }, `On your Wi-Fi at ${at}`) : "");
           resolve({ at });
         };
@@ -972,7 +974,7 @@ export async function openUSB(o = {}) {
           if (answered || !live()) return;
           if (tries++ >= STATE_TRIES) {
             onFrame = null;
-            step("wifi", "", wired ? "It didn't answer over USB, so it has no Wi-Fi backup: it uses its cable."
+            step("wifi", "", (wired || addOn) ? "It didn't answer over USB, so it has no Wi-Fi backup: it uses its cable."
               : "It didn't answer over USB, so its Wi-Fi isn't set up.");
             resolve(null);
             return;
