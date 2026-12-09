@@ -153,6 +153,35 @@ test("Install over USB: a wired board written at 0, restarted, its log line by l
   expect(await violations()).toEqual([]);
 });
 
+// Issue #84: a custom board can start from a named prefill; the first is XIAO S3 Sense +
+// W5500 (its pins from the old boards/xiao-s3-sense.json: CS D0/GPIO1, INT D1/GPIO2,
+// RST D3/GPIO4 on the SD card's SPI bus, host 2, 20 MHz), so nobody looks the pins up again.
+test("Install over USB: start a custom board from the XIAO S3 Sense + W5500 prefill", async ({ page }) => {
+  const { u, violations } = await start(page);
+  await u.locator("#usb-board").selectOption("+");
+  await expect(u.locator("#usb-prefill")).toBeVisible();
+  await expect(u.locator("#usb-prefill option")).toHaveText(["Start from a prefill…", "XIAO S3 Sense + W5500"]);
+  await u.locator("#usb-prefill").selectOption({ label: "XIAO S3 Sense + W5500" });
+  // The form holds the prefill: the Sense's own fields and the W5500's pins.
+  await expect(u.locator("#usb-image")).toHaveValue("esp32s3-octal");
+  await expect(u.locator("#usb-flash_mb")).toHaveValue("8");
+  await expect(u.locator("#usb-psram_mb")).toHaveValue("8");
+  await expect(u.locator("#usb-spi0_host")).toHaveValue("2");
+  await expect(u.locator("#usb-spi0_sclk")).toHaveValue("7");
+  await expect(u.locator("#usb-spi0_mosi")).toHaveValue("9");
+  await expect(u.locator("#usb-spi0_miso")).toHaveValue("8");
+  await expect(u.locator("#usb-eth_kind")).toHaveValue("w5500");
+  await expect(u.locator("#usb-eth_spi")).toHaveValue("2");
+  await expect(u.locator("#usb-eth_cs")).toHaveValue("1");
+  await expect(u.locator("#usb-eth_int")).toHaveValue("2");
+  await expect(u.locator("#usb-eth_rst")).toHaveValue("4");
+  await expect(u.locator("#usb-eth_mhz")).toHaveValue("20");
+  await expect(u.locator("#usb-wifi_tx")).toHaveValue("15");
+  // A board with a W5500 fitted: the add-on checkbox stays unchecked.
+  await expect(u.locator("#usb-eth_optional")).not.toBeChecked();
+  expect(await violations()).toEqual([]);
+});
+
 // A board that is one of your nodes (its chip MAC a listed node's ID), installed from Nodes:
 // OK hands it to the controller as a reinstall, by its ID, board, name, node key and the
 // address in its image (the name typed is not its: it keeps its own); listed at another
